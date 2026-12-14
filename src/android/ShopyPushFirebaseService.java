@@ -13,48 +13,43 @@ public class ShopyPushFirebaseService extends FirebaseMessagingService {
 
     @Override
     public void onMessageReceived(RemoteMessage message) {
-        Log.d(TAG, "🔥 FCM Message Received! Data size: " + message.getData().size());
+        Log.d(TAG, "FCM recibido. Data size: " + message.getData().size());
 
-        if (message.getData().size() > 0) {
-            Log.d(TAG, "Message data: " + message.getData());
+        Map<String, String> data = new HashMap<>(message.getData());
+        String title = data.get("title");
+        String body = data.get("body");
 
-            ShopyPushService service = ShopyPushService.getInstance();
-            if (service != null) {
-                Log.d(TAG, "Service is alive, forwarding message");
-                service.processFcmMessage(message);
-            } else {
-                Log.w(TAG, "Service not alive, showing notification directly");
-                showNotificationDirectly(message);
+        RemoteMessage.Notification notif = message.getNotification();
+        if (notif != null) {
+            if (title == null && notif.getTitle() != null) {
+                title = notif.getTitle();
+                data.put("title", title);
             }
+            if (body == null && notif.getBody() != null) {
+                body = notif.getBody();
+                data.put("body", body);
+            }
+        }
+
+        if (data.isEmpty() && notif == null) {
+            return;
+        }
+
+        if (title == null) title = "Nueva notificación";
+        if (body == null) body = "";
+
+        ShopyPushService service = ShopyPushService.getInstance();
+        if (service != null) {
+            service.processFcmMessage(title, body, data);
+        } else {
+            ShopyPushPlugin.notifyMessageReceived(title, body, data, false);
+            ShopyPushNotification.showNotification(getApplicationContext(), title, body, data);
         }
     }
 
     @Override
     public void onNewToken(String token) {
-        Log.d(TAG, "🔥 FCM Token Refreshed: " + token.substring(0, Math.min(token.length(), 20)) + "...");
-        // ✅ Solo log, sin llamadas al servicio
-    }
-
-    private void showNotificationDirectly(RemoteMessage message) {
-        String title = message.getData().get("title");
-        String body = message.getData().get("body");
-
-        if (title == null) title = "Nueva notificación";
-        if (body == null) body = "";
-
-        Map<String, Object> data = new HashMap<>();
-        for (String key : message.getData().keySet()) {
-            data.put(key, message.getData().get(key));
-        }
-
-        Log.d(TAG, "Showing direct notification: " + title);
-
-        ShopyPushNotification.showNotification(
-                getApplicationContext(),
-                "shopy_notifications_channel",
-                title,
-                body,
-                data
-        );
+        Log.d(TAG, "FCM Token actualizado");
+        ShopyPushPlugin.notifyTokenRefresh(token);
     }
 }

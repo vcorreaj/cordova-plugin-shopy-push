@@ -1,11 +1,9 @@
 package sigmisa.com.shopy;
 
 import android.app.Notification;
-import android.app.NotificationChannel;
-import android.app.NotificationManager;
 import android.app.Service;
-import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
@@ -13,28 +11,15 @@ import android.os.Looper;
 import android.util.Log;
 
 import com.google.firebase.messaging.FirebaseMessaging;
-import com.google.firebase.messaging.RemoteMessage;
 
-import java.util.HashMap;
 import java.util.Map;
 
 public class ShopyPushService extends Service {
     private static final String TAG = "ShopyPushService";
-    private static final String CHANNEL_ID = "shopy_push_channel";
     private static final int NOTIFICATION_ID = 9999;
 
-    private static ShopyPushService instance;
-    private static Handler mainHandler;
-    private static NotificationListener notificationListener;
-
-    public interface NotificationListener {
-        void onMessageReceived(RemoteMessage message);
-        void onTokenRefreshed(String token);
-    }
-
-    public static void setNotificationListener(NotificationListener listener) {
-        notificationListener = listener;
-    }
+    private static volatile ShopyPushService instance;
+    private Handler mainHandler;
 
     public static ShopyPushService getInstance() {
         return instance;
@@ -46,46 +31,74 @@ public class ShopyPushService extends Service {
         instance = this;
         mainHandler = new Handler(Looper.getMainLooper());
 
-        createNotificationChannel();
-        startForeground(NOTIFICATION_ID, createForegroundNotification());
+        Notification notification = ShopyPushNotification.createForegroundNotification(
+                this,
+                "Shopy",
+                "Recibiendo notificaciones..."
+        );
 
-        Log.d(TAG, "ShopyPushService created");
-
-        initFCM();
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                        NOTIFICATION_ID,
+                        notification,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                );
+            } else {
+                startForeground(NOTIFICATION_ID, notification);
+            }
+            Log.d(TAG, "ShopyPushService activo en primer plano");
+            initFCM();
+        } catch (Exception e) {
+            Log.e(TAG, "Error iniciando foreground service: " + e.getMessage(), e);
+            instance = null;
+            stopSelf();
+        }
     }
 
     private void initFCM() {
         FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
             if (task.isSuccessful() && task.getResult() != null) {
-                String token = task.getResult();
-                Log.d(TAG, "FCM Token obtained: " + token.substring(0, Math.min(token.length(), 20)) + "...");
-                if (notificationListener != null) {
-                    notificationListener.onTokenRefreshed(token);
-                }
+                ShopyPushPlugin.notifyTokenRefresh(task.getResult());
             } else {
-                Log.e(TAG, "Failed to get FCM token", task.getException());
+                Log.e(TAG, "Error obteniendo token FCM en servicio", task.getException());
             }
         });
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        Log.d(TAG, "ShopyPushService onStartCommand");
-        // ✅ START_NOT_STICKY: no reiniciar automáticamente
         return START_NOT_STICKY;
+    }
+
+    public void onTimeout(int startId) {
+        Log.w(TAG, "Timeout de servicio alcanzado, deteniendo limpiamente");
+        stopForegroundSafe();
+        stopSelf(startId);
+    }
+
+    public void onTimeout(int startId, int fgsType) {
+        Log.w(TAG, "Timeout Android 15 (dataSync) alcanzado, deteniendo limpiamente");
+        stopForegroundSafe();
+        stopSelf(startId);
+    }
+
+    private void stopForegroundSafe() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                stopForeground(STOP_FOREGROUND_REMOVE);
+            } else {
+                stopForeground(true);
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     @Override
     public void onDestroy() {
-        Log.d(TAG, "ShopyPushService destroyed");
+        Log.d(TAG, "ShopyPushService destruido");
+        instance = null;
         super.onDestroy();
-        // ✅ Eliminado el reinicio forzado
-    }
-
-    @Override
-    public void onTimeout(int startId, int fgsType) {
-        Log.w(TAG, "ShopyPushService timeout, deteniendo servicio");
-        stopSelf();
     }
 
     @Override
@@ -93,64 +106,10 @@ public class ShopyPushService extends Service {
         return null;
     }
 
-    private void createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            NotificationChannel channel = new NotificationChannel(
-                    CHANNEL_ID,
-                    "Shopy Servicio",
-                    NotificationManager.IMPORTANCE_LOW
-            );
-            channel.setDescription("Mantiene la app activa para recibir notificaciones");
-            channel.setSound(null, null);
-
-            NotificationManager manager = getSystemService(NotificationManager.class);
-            if (manager != null) {
-                manager.createNotificationChannel(channel);
-                Log.d(TAG, "Notification channel created");
-            }
-        }
-    }
-
-    private Notification createForegroundNotification() {
-        return ShopyPushNotification.createForegroundNotification(
-                this,
-                CHANNEL_ID,
-                "Shopy",
-                "Recibiendo notificaciones..."
-        );
-    }
-
-    public void processFcmMessage(final RemoteMessage message) {
-        Log.d(TAG, "Processing FCM message");
-
-        mainHandler.post(new Runnable() {
-            @Override
-            public void run() {
-                if (notificationListener != null) {
-                    notificationListener.onMessageReceived(message);
-                }
-
-                Map<String, Object> data = new HashMap<>();
-                for (String key : message.getData().keySet()) {
-                    data.put(key, message.getData().get(key));
-                }
-
-                String title = message.getData().get("title");
-                String body = message.getData().get("body");
-
-                if (title == null) title = "Nueva notificación";
-                if (body == null) body = "";
-
-                ShopyPushNotification.showNotification(
-                        ShopyPushService.this,
-                        CHANNEL_ID,
-                        title,
-                        body,
-                        data
-                );
-
-                Log.d(TAG, "Notification displayed: " + title);
-            }
+    public void processFcmMessage(final String title, final String body, final Map<String, String> data) {
+        mainHandler.post(() -> {
+            ShopyPushPlugin.notifyMessageReceived(title, body, data, false);
+            ShopyPushNotification.showNotification(ShopyPushService.this, title, body, data);
         });
     }
 }

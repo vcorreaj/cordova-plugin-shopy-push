@@ -1,51 +1,52 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <plugin xmlns="http://apache.org/cordova/ns/plugins/1.0"
+        xmlns:android="http://schemas.android.com/apk/res/android"
         id="cordova-plugin-shopy-push"
-        version="1.0.0">
-    
+        version="1.1.0">
+
     <name>ShopyPush</name>
-    <description>Cordova Plugin for persistent FCM notifications when app is closed</description>
+    <description>Cordova Plugin for FCM notifications and foreground support on Android</description>
     <license>MIT</license>
     <keywords>cordova,android,fcm,notifications,background,foreground-service</keywords>
-    
+
     <js-module src="www/ShopyPush.js" name="ShopyPush">
         <clobbers target="ShopyPush" />
     </js-module>
-    
+
     <platform name="android">
         <config-file target="config.xml" parent="/*">
             <feature name="ShopyPush">
-                <param name="android-package" value="sigmisa.com.shopy.ShopyPushPlugin"/>
+                <param name="android-package" value="sigmisa.com.shopy.ShopyPushPlugin" />
+                <param name="onload" value="true" />
             </feature>
         </config-file>
-        
+
         <source-file src="src/android/ShopyPushPlugin.java" target-dir="src/sigmisa/com/shopy" />
         <source-file src="src/android/ShopyPushService.java" target-dir="src/sigmisa/com/shopy" />
         <source-file src="src/android/ShopyPushFirebaseService.java" target-dir="src/sigmisa/com/shopy" />
         <source-file src="src/android/ShopyPushNotification.java" target-dir="src/sigmisa/com/shopy" />
-        <source-file src="src/android/ShopyPushReceiver.java" target-dir="src/sigmisa/com/shopy" />
-        
+
         <framework src="com.google.firebase:firebase-messaging:23.+" />
         <framework src="com.google.android.gms:play-services-base:18.+" />
-        
+
         <config-file target="AndroidManifest.xml" parent="/manifest">
+            <uses-permission android:name="android.permission.INTERNET" />
+            <uses-permission android:name="android.permission.WAKE_LOCK" />
+            <uses-permission android:name="android.permission.VIBRATE" />
+            <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
             <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
             <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
-            <uses-permission android:name="android.permission.WAKE_LOCK" />
-            <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-            <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-            <uses-permission android:name="android.permission.INTERNET" />
         </config-file>
-        
+
         <config-file target="AndroidManifest.xml" parent="/manifest/application">
-            <!-- Servicio principal de foreground -->
+            <!-- Servicio en primer plano iniciado solo con interacción del usuario -->
             <service
                 android:name="sigmisa.com.shopy.ShopyPushService"
                 android:enabled="true"
                 android:exported="false"
                 android:foregroundServiceType="dataSync" />
-            
-            <!-- Firebase Messaging Service -->
+
+            <!-- Receptor oficial de Firebase Cloud Messaging -->
             <service
                 android:name="sigmisa.com.shopy.ShopyPushFirebaseService"
                 android:exported="false">
@@ -53,19 +54,8 @@
                     <action android:name="com.google.firebase.MESSAGING_EVENT" />
                 </intent-filter>
             </service>
-            
-            <!-- Boot Receiver para iniciar el servicio al arrancar el dispositivo -->
-            <receiver
-                android:name="sigmisa.com.shopy.ShopyPushReceiver"
-                android:exported="true">
-                <intent-filter>
-                    <action android:name="android.intent.action.BOOT_COMPLETED" />
-                    <action android:name="android.intent.action.QUICKBOOT_POWERON" />
-                </intent-filter>
-            </receiver>
         </config-file>
-        
-        <!-- Agregar google-services.json -->
+
         <resource-file src="google-services.json" target="app/google-services.json" />
     </platform>
 </plugin>
