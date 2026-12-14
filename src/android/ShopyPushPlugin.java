@@ -51,6 +51,9 @@ public class ShopyPushPlugin extends CordovaPlugin implements ShopyPushService.N
             case "isServiceRunning":
                 isServiceRunning(callbackContext);
                 return true;
+            case "openAppSettings":
+                openAppSettings(callbackContext);
+                return true;
         }
         return false;
     }
@@ -105,6 +108,19 @@ public class ShopyPushPlugin extends CordovaPlugin implements ShopyPushService.N
     private void isServiceRunning(CallbackContext callbackContext) {
         boolean running = (ShopyPushService.getInstance() != null);
         callbackContext.success(running ? 1 : 0);
+    }
+
+    private void openAppSettings(CallbackContext callbackContext) {
+        try {
+            Intent intent = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+            intent.setData(android.net.Uri.parse("package:" + cordova.getActivity().getPackageName()));
+            cordova.getActivity().startActivity(intent);
+            callbackContext.success("Settings opened");
+            Log.d(TAG, "App settings opened");
+        } catch (Exception e) {
+            callbackContext.error(e.getMessage());
+            Log.e(TAG, "Error opening app settings", e);
+        }
     }
 
     @Override

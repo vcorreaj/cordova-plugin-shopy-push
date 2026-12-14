@@ -19,6 +19,10 @@ var ShopyPush = {
 
     isServiceRunning: function(successCallback, errorCallback) {
         exec(successCallback, errorCallback, 'ShopyPush', 'isServiceRunning', []);
+    },
+
+    openAppSettings: function(successCallback, errorCallback) {
+        exec(successCallback, errorCallback, 'ShopyPush', 'openAppSettings', []);
     }
 };
 
