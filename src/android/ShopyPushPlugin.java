@@ -2,6 +2,9 @@ package sigmisa.com.shopy;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import android.os.PowerManager;
 import android.util.Log;
 
 import com.google.firebase.messaging.FirebaseMessaging;
@@ -20,55 +23,27 @@ public class ShopyPushPlugin extends CordovaPlugin implements ShopyPushService.N
     private static ShopyPushPlugin instance;
     private CallbackContext messageCallback;
     private CallbackContext tokenCallback;
-     
+
     @Override
     public void initialize(CordovaInterface cordova, CordovaWebView webView) {
         super.initialize(cordova, webView);
         instance = this;
-
-        Context context = cordova.getActivity().getApplicationContext();
-
-        // ✅ Primero verificar si el usuario concedió el permiso de notificaciones
-        if (android.os.Build.VERSION.SDK_INT >= 33) {
-            boolean hasNotifPerm = context.checkSelfPermission(
-                android.Manifest.permission.POST_NOTIFICATIONS
-            ) == android.content.pm.PackageManager.PERMISSION_GRANTED;
-            if (!hasNotifPerm) {
-                Log.w(TAG, "POST_NOTIFICATIONS no concedido, no se inicia ShopyPushService");
-                return; // ✅ No iniciar el servicio, no activar el modo de segundo plano
-            }
-        }
-
-        // ✅ Verificar también el permiso de ubicación (si el servicio depende de ubicación)
-        boolean hasLocationPerm = context.checkSelfPermission(
-            android.Manifest.permission.ACCESS_FINE_LOCATION
-        ) == android.content.pm.PackageManager.PERMISSION_GRANTED;
-        if (!hasLocationPerm) {
-            Log.w(TAG, "Permiso de ubicación no concedido, no se inicia ShopyPushService");
-            return;
-        }
-
-        // Solo cuando los permisos están completos, iniciar el servicio
-        Intent serviceIntent = new Intent(context, ShopyPushService.class);
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-            context.startForegroundService(serviceIntent);
-        } else {
-            context.startService(serviceIntent);
-        }
-
+        // ✅ NO iniciar el servicio aquí. Solo registrar listener.
         ShopyPushService.setNotificationListener(this);
-        Log.d(TAG, "ShopyPushPlugin initialized (permisos OK)");
+        Log.d(TAG, "ShopyPushPlugin initialized (servicio NO iniciado aún)");
     }
-    
+
     @Override
     public boolean execute(String action, JSONArray args, CallbackContext callbackContext) throws JSONException {
         switch (action) {
+            case "startService":
+                startServiceIfPermitted(callbackContext);
+                return true;
             case "getToken":
                 getToken(callbackContext);
                 return true;
             case "onMessageReceived":
                 messageCallback = callbackContext;
-                // Mantener el callback para futuros mensajes
                 return true;
             case "onTokenRefresh":
                 tokenCallback = callbackContext;
@@ -79,7 +54,42 @@ public class ShopyPushPlugin extends CordovaPlugin implements ShopyPushService.N
         }
         return false;
     }
-    
+
+    private boolean hasNotificationPermission(Context context) {
+        if (Build.VERSION.SDK_INT >= 33) {
+            return context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                    == PackageManager.PERMISSION_GRANTED;
+        }
+        return true;
+    }
+
+    private boolean isIgnoringBatteryOptimizations(Context context) {
+        PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+        return pm != null && pm.isIgnoringBatteryOptimizations(context.getPackageName());
+    }
+
+    private void startServiceIfPermitted(CallbackContext callbackContext) {
+        Context context = cordova.getActivity().getApplicationContext();
+
+        if (!hasNotificationPermission(context)) {
+            callbackContext.error("POST_NOTIFICATIONS no concedido");
+            return;
+        }
+
+        if (!isIgnoringBatteryOptimizations(context)) {
+            callbackContext.error("Optimización de batería activa");
+            return;
+        }
+
+        Intent serviceIntent = new Intent(context, ShopyPushService.class);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            context.startForegroundService(serviceIntent);
+        } else {
+            context.startService(serviceIntent);
+        }
+        callbackContext.success("Servicio iniciado");
+    }
+
     private void getToken(CallbackContext callbackContext) {
         FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
             if (task.isSuccessful() && task.getResult() != null) {
@@ -91,12 +101,12 @@ public class ShopyPushPlugin extends CordovaPlugin implements ShopyPushService.N
             }
         });
     }
-    
+
     private void isServiceRunning(CallbackContext callbackContext) {
         boolean running = (ShopyPushService.getInstance() != null);
         callbackContext.success(running ? 1 : 0);
     }
-    
+
     @Override
     public void onMessageReceived(RemoteMessage message) {
         if (messageCallback != null) {
@@ -105,11 +115,9 @@ public class ShopyPushPlugin extends CordovaPlugin implements ShopyPushService.N
                 for (String key : message.getData().keySet()) {
                     data.put(key, message.getData().get(key));
                 }
-                // Agregar metadata
                 data.put("wasTapped", false);
                 data.put("fromBackground", true);
                 data.put("sentTime", System.currentTimeMillis());
-                
                 messageCallback.success(data);
                 Log.d(TAG, "Message forwarded to JS: " + data.toString());
             } catch (JSONException e) {
@@ -120,7 +128,7 @@ public class ShopyPushPlugin extends CordovaPlugin implements ShopyPushService.N
             Log.w(TAG, "No message callback registered");
         }
     }
-    
+
     @Override
     public void onTokenRefreshed(String token) {
         if (tokenCallback != null) {
