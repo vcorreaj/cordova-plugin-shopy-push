@@ -77,21 +77,13 @@ public class ShopyPushService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         Log.d(TAG, "ShopyPushService onStartCommand");
-        return START_STICKY; // 🔥 CRÍTICO: Mantener servicio vivo
+        return START_NOT_STICKY; // ✅ Cambiar a START_NOT_STICKY, no reiniciar automáticamente
     }
     
     @Override
     public void onDestroy() {
         Log.d(TAG, "ShopyPushService destroyed, restarting...");
-        super.onDestroy();
-        
-        // Reiniciar el servicio inmediatamente
-        Intent restartIntent = new Intent(this, ShopyPushService.class);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            startForegroundService(restartIntent);
-        } else {
-            startService(restartIntent);
-        }
+        super.onDestroy(); 
     }
     
     @Override
@@ -99,6 +91,11 @@ public class ShopyPushService extends Service {
         return null;
     }
     
+    @Override
+    public void onTimeout(int startId, int fgsType) {
+        Log.w(TAG, "ShopyPushService timeout, deteniendo servicio");
+        stopSelf(); // ✅ Detener inmediatamente al agotar el tiempo de espera, evitar RemoteServiceException
+    }
     private void createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(

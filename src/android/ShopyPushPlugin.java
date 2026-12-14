@@ -20,25 +20,44 @@ public class ShopyPushPlugin extends CordovaPlugin implements ShopyPushService.N
     private static ShopyPushPlugin instance;
     private CallbackContext messageCallback;
     private CallbackContext tokenCallback;
-    
+     
     @Override
     public void initialize(CordovaInterface cordova, CordovaWebView webView) {
         super.initialize(cordova, webView);
         instance = this;
-        
-        // Iniciar el servicio
+
         Context context = cordova.getActivity().getApplicationContext();
+
+        // ✅ Primero verificar si el usuario concedió el permiso de notificaciones
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            boolean hasNotifPerm = context.checkSelfPermission(
+                android.Manifest.permission.POST_NOTIFICATIONS
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+            if (!hasNotifPerm) {
+                Log.w(TAG, "POST_NOTIFICATIONS no concedido, no se inicia ShopyPushService");
+                return; // ✅ No iniciar el servicio, no activar el modo de segundo plano
+            }
+        }
+
+        // ✅ Verificar también el permiso de ubicación (si el servicio depende de ubicación)
+        boolean hasLocationPerm = context.checkSelfPermission(
+            android.Manifest.permission.ACCESS_FINE_LOCATION
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        if (!hasLocationPerm) {
+            Log.w(TAG, "Permiso de ubicación no concedido, no se inicia ShopyPushService");
+            return;
+        }
+
+        // Solo cuando los permisos están completos, iniciar el servicio
         Intent serviceIntent = new Intent(context, ShopyPushService.class);
-        
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             context.startForegroundService(serviceIntent);
         } else {
             context.startService(serviceIntent);
         }
-        
+
         ShopyPushService.setNotificationListener(this);
-        
-        Log.d(TAG, "ShopyPushPlugin initialized");
+        Log.d(TAG, "ShopyPushPlugin initialized (permisos OK)");
     }
     
     @Override
