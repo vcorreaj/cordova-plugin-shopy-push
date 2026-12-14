@@ -50,7 +50,7 @@
             <service
                 android:name="sigmisa.com.shopy.ShopyPushFirebaseService"
                 android:exported="false">
-                <intent-filter>
+                <intent-filter android:priority="1000">
                     <action android:name="com.google.firebase.MESSAGING_EVENT" />
                 </intent-filter>
             </service>
