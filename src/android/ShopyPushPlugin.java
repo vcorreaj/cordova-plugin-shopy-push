@@ -234,18 +234,17 @@ public class ShopyPushPlugin extends CordovaPlugin {
             return;
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !ShopyPushNotification.isAppInForeground(context)) {
+        if (!ShopyPushNotification.isAppInForeground(context)) {
             callbackContext.error("APP_NOT_IN_FOREGROUND");
             return;
         }
 
         try {
             Intent serviceIntent = new Intent(context, ShopyPushService.class);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(serviceIntent);
-            } else {
-                context.startService(serviceIntent);
-            }
+            // Al estar la app en primer plano, startService() permite que ShopyPushService
+            // llame a startForeground() y, si Android 15+ agotó las 6h de dataSync,
+            // pueda cerrarse con stopSelf() sin disparar ForegroundServiceDidNotStartInTimeException.
+            context.startService(serviceIntent);
             sendServiceStartSuccess(callbackContext, context, "Servicio iniciado");
         } catch (Exception e) {
             Log.e(TAG, "Error iniciando ShopyPushService: " + e.getMessage(), e);
