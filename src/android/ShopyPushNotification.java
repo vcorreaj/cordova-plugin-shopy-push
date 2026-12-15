@@ -7,6 +7,7 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Color;
 import android.os.Build;
 import android.service.notification.StatusBarNotification;
 import android.util.Log;
@@ -18,6 +19,7 @@ import java.util.Map;
 
 public class ShopyPushNotification {
     private static final String TAG = "ShopyPushNotification";
+    private static final int BRAND_COLOR = Color.parseColor("#e72b3b");
 
     public static final String ALERTS_CHANNEL_ID = "shopy_notifications_channel";
     public static final String SERVICE_CHANNEL_ID = "shopy_push_channel";
@@ -105,6 +107,7 @@ public class ShopyPushNotification {
                     .setContentText(safeBody)
                     .setStyle(new NotificationCompat.BigTextStyle().bigText(safeBody))
                     .setSmallIcon(getNotificationIcon(context))
+                    .setColor(BRAND_COLOR)
                     .setPriority(NotificationCompat.PRIORITY_HIGH)
                     .setDefaults(Notification.DEFAULT_ALL)
                     .setAutoCancel(true)
@@ -137,6 +140,7 @@ public class ShopyPushNotification {
                 .setContentTitle(title != null ? title : "Shopy")
                 .setContentText(text != null ? text : "Recibiendo notificaciones...")
                 .setSmallIcon(getNotificationIcon(context))
+                .setColor(BRAND_COLOR)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .setOngoing(true)
                 .setSilent(true)
@@ -169,8 +173,28 @@ public class ShopyPushNotification {
     }
 
     private static int getNotificationIcon(Context context) {
-        int icon = context.getApplicationInfo().icon;
-        return (icon != 0) ? icon : android.R.drawable.ic_dialog_info;
+        // 1. Usar res/drawable/ic_notificacion.png definido en config.xml
+        int iconId = context.getResources().getIdentifier(
+                "ic_notificacion",
+                "drawable",
+                context.getPackageName()
+        );
+        if (iconId != 0) {
+            return iconId;
+        }
+
+        // 2. Respaldo en mipmap
+        iconId = context.getResources().getIdentifier(
+                "ic_notificacion",
+                "mipmap",
+                context.getPackageName()
+        );
+        if (iconId != 0) {
+            return iconId;
+        }
+
+        // 3. Respaldo del sistema con transparencia válida (evita el cuadro sólido de ic_launcher)
+        return android.R.drawable.ic_popup_reminder;
     }
 
     public static boolean isAppInForeground(Context context) {

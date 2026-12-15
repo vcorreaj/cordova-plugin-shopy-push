@@ -2,7 +2,7 @@
 <plugin xmlns="http://apache.org/cordova/ns/plugins/1.0"
         xmlns:android="http://schemas.android.com/apk/res/android"
         id="cordova-plugin-shopy-push"
-        version="1.1.0">
+        version="1.1.1">
 
     <name>ShopyPush</name>
     <description>Cordova Plugin for FCM notifications and foreground support on Android</description>
@@ -14,7 +14,8 @@
     </js-module>
 
     <platform name="android">
-        <config-file target="config.xml" parent="/*">
+        <!-- OBLIGATORIO en cordova-android: res/xml/config.xml -->
+        <config-file target="res/xml/config.xml" parent="/*">
             <feature name="ShopyPush">
                 <param name="android-package" value="sigmisa.com.shopy.ShopyPushPlugin" />
                 <param name="onload" value="true" />
@@ -39,14 +40,12 @@
         </config-file>
 
         <config-file target="AndroidManifest.xml" parent="/manifest/application">
-            <!-- Servicio en primer plano iniciado solo con interacción del usuario -->
             <service
                 android:name="sigmisa.com.shopy.ShopyPushService"
                 android:enabled="true"
                 android:exported="false"
                 android:foregroundServiceType="dataSync" />
 
-            <!-- Receptor oficial de Firebase Cloud Messaging -->
             <service
                 android:name="sigmisa.com.shopy.ShopyPushFirebaseService"
                 android:exported="false">
@@ -55,7 +54,5 @@
                 </intent-filter>
             </service>
         </config-file>
-
-        <resource-file src="google-services.json" target="app/google-services.json" />
     </platform>
 </plugin>
